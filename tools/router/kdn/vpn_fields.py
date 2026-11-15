@@ -70,7 +70,7 @@ def patch_outbound(outbound, changes):
     server, auth = settings, settings
     # Keep legacy single-server Xray JSON intact instead of writing ineffective
     # flat fields alongside vnext/servers. Multi-server edits are ambiguous.
-    container = 'vnext' if protocol == 'vless' else 'servers' if protocol == 'trojan' else None
+    container = 'vnext' if protocol == 'vless' else 'servers' if protocol in {'trojan','shadowsocks'} else None
     if container and container in settings:
         rows = settings[container]
         if not isinstance(rows, list) or len(rows) != 1 or not isinstance(rows[0], dict):
@@ -133,7 +133,7 @@ def patch_outbound(outbound, changes):
                     raise ValueError('некорректное шифрование VLESS')
                 auth['encryption'] = value
         elif key == 'password':
-            if protocol not in {'trojan', 'hysteria'}:
+            if protocol not in {'trojan', 'hysteria', 'shadowsocks'}:
                 raise ValueError('пароль редактируется для Trojan или Hysteria2')
             if value:
                 if protocol == 'hysteria':

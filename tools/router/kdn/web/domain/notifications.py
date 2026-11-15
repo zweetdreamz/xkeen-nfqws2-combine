@@ -1,5 +1,6 @@
 """Bounded event outbox, fixed public ntfy destination; never changes networking."""
 import hashlib
+from datetime import datetime, timedelta, timezone
 import json
 import re
 import threading
@@ -169,6 +170,8 @@ def derive(state, auto, monitor, now):
 
 def _publish(topic, row, token=''):
     title, message, priority = TEXT[row['kind']]
+    event_time = datetime.fromtimestamp(row['at'], timezone(timedelta(hours=3))).strftime('%d.%m.%Y %H:%M:%S МСК')
+    message = event_time + '\n' + message
     body = json.dumps({'topic': topic, 'title': title, 'message': message, 'priority': priority,
                        'sequence_id': row['id']}, ensure_ascii=False).encode()
     payload = 'data = ' + json.dumps(body.decode(), ensure_ascii=False) + '\n'

@@ -30,12 +30,12 @@ from urllib.parse import urlsplit, unquote
 import unicodedata
 
 from kdn.common import lock as project_lock, xkeen, xray_process
-from kdn import vpn_links, vpn_fields, vpn_diagnostics, vpn_wireguard
+from kdn import vpn_links, vpn_fields, vpn_diagnostics, vpn_wireguard, vpn_shadowsocks
 from kdn.engine import nfqws_process
 
 
 ACTIVE_TAG = "vless-reality"
-SUPPORTED_PROTOCOLS = frozenset({"vless", "trojan", "hysteria", "wireguard"})
+SUPPORTED_PROTOCOLS = frozenset({"vless", "trojan", "hysteria", "wireguard", "shadowsocks"})
 NODE_NAME = re.compile(r"[A-Za-z][A-Za-z0-9_.-]{0,31}\Z")
 MAX_NODES = 16
 MAX_NODE_BYTES = 32 * 1024
@@ -193,7 +193,9 @@ def atomic_restore(source: Path, target: Path, mode=None) -> None:
 def normalize_outbound(source: str | dict) -> dict:
     if isinstance(source, str):
         source = source.strip()
-        if source.lower().startswith(('wireguard://', 'wg://')):
+        if source.lower().startswith('ss://'):
+            outbound = vpn_shadowsocks.parse(source, ACTIVE_TAG)
+        elif source.lower().startswith(('wireguard://', 'wg://')):
             outbound = vpn_wireguard.parse(source, ACTIVE_TAG)
         elif source.lower().startswith(("vless://", "trojan://", "hysteria2://", "hy2://")):
             outbound = vpn_links.parse_link(source, ACTIVE_TAG)
@@ -205,7 +207,9 @@ def normalize_outbound(source: str | dict) -> dict:
     else:
         outbound = copy.deepcopy(source)
     if not isinstance(outbound, dict) or outbound.get("protocol") not in SUPPORTED_PROTOCOLS:
-        raise ValueError("поддерживается один outbound VLESS, Trojan, Hysteria2 или WireGuard")
+        raise ValueError("поддерживается один outbound VLESS, Trojan, Hysteria2, Shadowsocks или WireGuard")
+    if outbound['protocol'] == 'shadowsocks':
+        outbound.setdefault('streamSettings', {})
     if outbound['protocol'] == 'wireguard':
         vpn_wireguard.validate(outbound.get('settings', {}))
         outbound.setdefault('streamSettings', {})
@@ -386,6 +390,10 @@ class VpnNodeManager:
         settings = outbound.get("settings", {})
         endpoint = settings.get("address", "")
         port = settings.get("port", "")
+        if outbound.get('protocol') == 'shadowsocks' and 'servers' in settings:
+            rows = settings['servers']
+            if isinstance(rows, list) and len(rows) == 1 and isinstance(rows[0], dict):
+                endpoint, port = rows[0].get('address',''), rows[0].get('port','')
         if outbound.get('protocol') == 'wireguard':
             endpoint, port = vpn_wireguard.endpoint(settings['peers'][0]['endpoint'])
         valid_endpoint = (isinstance(endpoint, str) and len(endpoint) <= 253
@@ -515,7 +523,7 @@ class VpnNodeManager:
             hint = name if isinstance(name, str) else ''
             if not hint:
                 try:
-                    if source.lower().startswith(('vless://','trojan://','hy2://','hysteria2://','wireguard://','wg://')):
+                    if source.lower().startswith(('vless://','trojan://','hy2://','hysteria2://','wireguard://','wg://','ss://')):
                         hint = unquote(urlsplit(source).fragment)
                     else:
                         original = vpn_links._object(strip_json_comments(source))
@@ -717,7 +725,7 @@ class VpnNodeManager:
             return result
 
         metadata = self._public_node('probe', {'outbound': outbound}, '')
-        protocol = metadata['protocol'] if isinstance(metadata['protocol'], str) and metadata['protocol'] in {'vless', 'trojan', 'Hysteria2', 'wireguard'} else 'unknown'
+        protocol = metadata['protocol'] if isinstance(metadata['protocol'], str) and metadata['protocol'] in {'vless', 'trojan', 'Hysteria2', 'wireguard', 'shadowsocks'} else 'unknown'
         note('path', f"{protocol} / {metadata['network']} / {metadata['security']} → тестовые HTTPS-сайты")
         note('preflight', 'Проверка совместимости XKeen/Xray')
         try:
@@ -901,17 +909,10 @@ class VpnNodeManager:
         self._verify_global_targets()
         if state.get("active") == name:
             return {"ok": True, "unchanged": True}
-        if not self._xray_pids():
-            raise RuntimeError("Xray сейчас остановлен; сначала запустите XKeen")
+        was_running = bool(self._xray_pids())
         before_outbound = self.outbound_file.read_bytes()
         before_state = self.state_file.read_bytes() if self.state_file.exists() else None
-        health = self.probe(state["nodes"][name]["outbound"])
-        if not health["ok"]:
-            state["nodes"][name]["health"] = health
-            self._save_state(state)
-            raise ValueError("нода не прошла проверку; действующий VPN не изменён")
         state["active"] = name
-        state["nodes"][name]["health"] = health
         self._check_store_size(state)
         document, _ = self._current_file()
         updated = copy.deepcopy(document)
@@ -923,6 +924,8 @@ class VpnNodeManager:
                 (self.state_file.read_bytes() if self.state_file.exists() else None) != before_state):
             raise ValueError('VPN configuration changed during preflight; no changes applied')
         self._verify_global_targets()
+        if bool(self._xray_pids()) != was_running:
+            raise ValueError('Xray runtime changed during preflight; retry selection')
         stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
         snapshot = self.backup_dir / f"{stamp}-{secrets.token_hex(4)}"
         snapshot.mkdir(parents=True, mode=0o700)
@@ -934,6 +937,7 @@ class VpnNodeManager:
             shutil.copy2(self.state_file, snapshot / "vpn-nodes.json")
             os.chmod(snapshot / "vpn-nodes.json", 0o600)
         atomic_json(self.transaction_file, {"version": 1, "snapshot": str(snapshot),
+                                           'was_running': was_running,
                                            "target": name, "created_utc": utc_now(),
                                            'outbound_mode': stat.S_IMODE(self.outbound_file.stat().st_mode),
                                            'checksums': {p.name: hashlib.sha256(p.read_bytes()).hexdigest()
@@ -943,7 +947,8 @@ class VpnNodeManager:
             atomic_json(self.outbound_file, updated,
                         mode=stat.S_IMODE(self.outbound_file.stat().st_mode))
             stage('xray')
-            self._restart_xkeen(self._xray_pids())
+            if was_running:
+                self._restart_xkeen(self._xray_pids())
             stage('verify')
             self._save_state(state)
             self.transaction_file.unlink()
@@ -961,6 +966,8 @@ class VpnNodeManager:
     def _pending_snapshot(self):
         transaction = private_json(self.transaction_file)
         snapshot_value = transaction.get("snapshot")
+        if type(transaction.get('was_running', True)) is not bool:
+            raise ValueError('некорректное исходное состояние Xray')
         snapshot = Path(snapshot_value) if isinstance(snapshot_value, str) else Path("")
         if (transaction.get("version") != 1 or
                 snapshot.parent.resolve() != self.backup_dir.resolve() or
@@ -1002,7 +1009,8 @@ class VpnNodeManager:
                 raise ValueError("небезопасный реестр VPN")
             self.state_file.unlink(missing_ok=True)
         try:
-            self._restart_xkeen(self._xray_pids())
+            if transaction.get('was_running', True):
+                self._restart_xkeen(self._xray_pids())
         except RuntimeError as exc:
             raise RuntimeError("старый Xray-конфиг восстановлен на диске, но XKeen не запустился: " + str(exc)) from None
 
