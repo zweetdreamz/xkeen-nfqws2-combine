@@ -286,6 +286,39 @@ pre{background:var(--log-bg);color:var(--log-text);padding:16px 18px;line-height
 @media(max-width:380px){.card{padding:16px}.routes-card{padding:0}.service{padding:15px}.service-icon{width:34px;height:34px}.service h3{font-size:14px}.service .current{font-size:10px;padding-inline:6px}.console-card{padding:18px 0 0}.schedule-enable{padding:12px}.notify-header{align-items:flex-start}.vpn-node-card{padding:14px}.vpn-node-card.active{padding-left:12px}.run-summary{padding:12px}.run-icon{display:none}.vpn-check-row time{flex-basis:calc(100% - 84px);order:5;margin-left:84px}}
 @media(forced-colors:active){.switch-track{border:1px solid ButtonText;background:Canvas}.switch-track::after{background:ButtonText}.switch-control input:checked+.switch-track{background:Highlight}.switch-control input:checked+.switch-track::after{background:HighlightText}}
 .telegram-help{margin-top:12px}.telegram-help summary{font-size:11px;padding:0;color:var(--muted)}.telegram-help p{font-size:12px;line-height:1.6;color:var(--muted);margin:8px 0 0}
+
+/* Taste panel: operational UI, neutral surfaces, graphite navigation. */
+:root{--bg:#f4f4f5;--surface:#fff;--surface-2:#f7f7f8;--sunken:#eeeef0;--line:#e0e0e4;--line-strong:#c4c5cc;--text:#23242b;--muted:#60626e;--faint:#6b6e7b;--accent:#245bb5;--accent-strong:#19478f;--accent-soft:#eaf0fa;--radius:12px;--radius-sm:8px;--shadow:none;--nav-bg:#202127;--nav-text:#f4f4f6;--nav-muted:#aeb0bb;--nav-active:#363840;--nav-line:#383a44}
+:root[data-theme="dark"]{--bg:#15161b;--surface:#1f2027;--surface-2:#25262e;--sunken:#191a20;--line:#363740;--line-strong:#555764;--text:#ececf0;--muted:#b0b1bd;--faint:#a0a3b2;--accent:#9dbbfa;--accent-strong:#bfd2ff;--accent-soft:#2b354a;--nav-bg:#191a1f;--nav-line:#363740;--on-accent:#182238}
+body{font-family:"Segoe UI",Arial,sans-serif}
+.sidebar{background:var(--nav-bg);border-color:var(--nav-line);padding-top:28px}
+.brand-name{color:var(--nav-text);font-size:19px;letter-spacing:-.5px}.brand-caption,.sidebar-foot,.sidebar-foot small,.sidebar-foot .i,.nav-label{color:var(--nav-muted)}
+.logo{border-radius:8px;background:var(--nav-active);color:var(--nav-text)}
+.tabs .tab{color:var(--nav-muted);min-height:44px;font-size:14px;border-radius:7px}
+.tabs .tab:hover{background:var(--nav-active);color:var(--nav-text)}
+.tabs .tab.active{color:var(--nav-text);background:var(--nav-active);font-weight:600}
+.tabs .tab.active::after{display:none}.nav-label{font-size:12px;letter-spacing:0;text-transform:none;padding-top:24px}
+.topbar{height:72px}.breadcrumb{font-size:13px}.header-tools{gap:20px}
+.page-heading{padding:28px 0 24px}.page-heading .eyebrow{display:none}.page-heading h1{font-size:30px;font-weight:650;letter-spacing:-.8px}.page-heading p{font-size:14px}
+.card{border-radius:12px;padding:24px;box-shadow:none}.card h2{font-size:17px;letter-spacing:-.3px}.hint{font-size:14px;color:var(--muted)}
+.routes-card{padding:0;border-radius:0}
+.services{gap:16px}.service{padding:20px;border-radius:12px;background:var(--surface);box-shadow:none}.service-head{margin-bottom:20px}.service h3{font-size:16px;font-weight:650}.service-icon{width:36px;height:36px;border-radius:9px}.service-scope{font-size:13px;line-height:1.5}
+.service .current{font-size:11px;font-weight:600;letter-spacing:0;border-radius:5px;padding:3px 7px}
+.modes{padding:4px;gap:4px;border:1px solid var(--line);border-radius:8px;background:var(--surface-2)}
+.mode{min-height:44px;font-size:13px;border-radius:5px}.mode::before{display:none}.mode.active{background:var(--surface);border-color:var(--line-strong);color:var(--text);box-shadow:0 1px 2px #0000000a;font-weight:650}
+.legend{margin-top:20px;gap:24px}.legend dt,.legend dd{font-size:13px}.legend dd{line-height:1.55}
+.route-notice{font-size:13px}.card .hint{line-height:1.6}
+button{min-height:40px;border-radius:8px;font-size:14px;font-weight:550;transition:background .15s,border-color .15s,color .15s,transform .15s}
+@media(hover:hover){button:not(:disabled):not(.tab):not(.mode):hover{transform:translateY(-1px)}}
+button:not(:disabled):active{transform:translateY(1px)}button:focus-visible{transition:none}
+.xkeen-actions button{font-size:13px;min-height:40px}.field label{font-size:13px}.field select,.field input,.field textarea{font-size:14px;border-radius:8px}
+.automation-scenario,.service-config,.notify-event-group{border-radius:8px;box-shadow:none}.vpn-node-card,.history-item,.version-item,.check-item,.diagnostic-item,.update-box{border-radius:8px;box-shadow:none}
+.history-head>span,.version-head>span,.diagnostic-head>span,.meta b{letter-spacing:0;text-transform:none;font-size:12px}
+.console-card{padding:20px 0 0;border-radius:0}.console-card h2,.log-toolbar{font-size:13px}.empty{font-size:14px}.brand-caption{font-size:12px;letter-spacing:0}.status{font-size:13px}
+@media(max-width:1100px) and (min-width:761px){.service{padding:16px}.service-head{gap:8px}.service-scope{font-size:12px}.mode{font-size:12px}}
+@media(max-width:760px){.page{padding-inline:20px}.topbar{height:64px}.page-heading h1{font-size:28px}.page-heading{padding:24px 0}.service{padding:20px}.service-head{margin-bottom:16px}.card{padding:20px}.routes-card{padding:0}.mode{font-size:14px;min-height:44px}.mobile-navigation label{font-size:13px}.mobile-navigation select{min-height:48px}.field input,.field select,.field textarea{font-size:16px}.xkeen-actions button,.tuner-actions>button,.toolbar>button{min-height:44px}.console-card{padding:20px 0 0}.status{font-size:12px}.header-tools{gap:12px}}
+@media(max-width:380px){.page{padding-inline:16px}.service{padding:16px}.service-scope{font-size:12px}.service .current{font-size:10px}.card{padding:16px}.routes-card{padding:0}.console-card{padding:20px 0 0}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 </style>
 </head>
 <body>
