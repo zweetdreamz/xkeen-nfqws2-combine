@@ -57,6 +57,13 @@ xray_test_config() { :; }
                     expected = json.loads(routing.read_text())
                     actual = xray_patch.patch_routing(source, inbound_tags=['redirect', 'tproxy'], routes=routes,
                                                       proxy_outbound='vpn', block_tags=['block'])
+                    # Descriptive tags are now stable across service modes;
+                    # compare the routing predicates/targets to frozen legacy.
+                    for doc in (actual, expected):
+                        for row in doc['routing']['rules']:
+                            if row.get('ruleTag') in {'kdn-discord-tcp','kdn-discord-voice',
+                                                     'kdn-discord-voice-vless','kdn-youtube'}:
+                                row.pop('ruleTag')
                     self.assertEqual(actual, expected)
                     for service, needed in (('discord', tcp != 'vless' or voice != 'vless'),
                                             ('youtube', youtube != 'vless'), ('telegram', telegram in ('direct', 'ws'))):

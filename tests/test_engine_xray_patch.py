@@ -7,6 +7,19 @@ from kdn.engine.xray_patch import direct_outbound, patch_inbounds, patch_routing
 
 
 class XrayPatchTests(unittest.TestCase):
+    def test_service_tags_survive_mode_switches_without_duplicates(self):
+        tags=['kdn-discord-tcp','kdn-discord-voice','kdn-youtube']
+        user={'type':'field','ruleTag':'user-vpn-ip','outboundTag':'vpn','ip':['192.0.2.1']}
+        source={'routing':{'rules':[user]}}
+        for mode in ('direct','zapret','vless','direct'):
+            source=patch_routing(source,inbound_tags=['redirect','tproxy'],
+                routes=dict(discord_tcp=mode,discord_voice=mode,youtube=mode,telegram='unmanaged'),
+                proxy_outbound='vpn',block_tags=['block'])
+            rows=source['routing']['rules']
+            self.assertEqual([r['ruleTag'] for r in rows],tags+['user-vpn-ip'])
+            self.assertEqual(rows[-1],user)
+            self.assertEqual(rows[0]['outboundTag'],'vpn' if mode=='vless' else 'discord-direct')
+
     def test_roles_and_network_precedence_and_no_mutation(self):
         source = {'inbounds': [
             {'tag': 'custom', 'settings': {'followRedirect': True, 'allowedNetwork': 'tcp,udp', 'network': 'udp'},

@@ -1,4 +1,4 @@
-"""One isolated Xray for bounded HTTP HEAD pings, including a whole batch.
+"""Bounded HTTP HEAD pings with isolated WireGuard and startup-failure fallback.
 
 Same measurement model as XKeen-UI healthchecker: warm up a tunnel, then
 measure a second HEAD on its keep-alive connection. This is not ICMP or an
@@ -83,6 +83,28 @@ def measure(name, *, timeout=TIMEOUT):
 def run(outbounds, xray, *, timeout=TIMEOUT):
     if not outbounds or len(outbounds) > 16 or not 0 < timeout <= 10:
         raise ValueError('некорректный набор нод для пинга')
+    # WireGuard constructs its stack during startup; a panic would otherwise
+    # kill every unrelated outbound in the same test core.
+    shared = {key: value for key, value in outbounds.items() if value.get('protocol') != 'wireguard'}
+    isolated = {key: value for key, value in outbounds.items() if value.get('protocol') == 'wireguard'}
+    results = {}
+    if shared:
+        measured = _run_batch(shared, xray, timeout=timeout)
+        if len(shared) > 1 and any(row.get('_runtime_failure') for row in measured.values()):
+            # The failed process has been stopped by _run_batch's finally.
+            # Retry once per node, sequentially, never recursively or in parallel.
+            for key, value in shared.items():
+                results.update(_run_batch({key:value}, xray, timeout=timeout))
+        else:
+            results.update(measured)
+    for key, value in isolated.items():
+        results.update(_run_batch({key:value}, xray, timeout=timeout))
+    for row in results.values():
+        row.pop('_runtime_failure', None)
+    return {key:results[key] for key in outbounds}
+
+
+def _run_batch(outbounds, xray, *, timeout=TIMEOUT):
     started = time.monotonic()
     config, sockets = configuration(outbounds, 'kdn-ping-'+secrets.token_hex(8))
     env = {key:value for key,value in os.environ.items() if key.lower() not in {'http_proxy','https_proxy','all_proxy','no_proxy'}}
@@ -147,7 +169,7 @@ def run(outbounds, xray, *, timeout=TIMEOUT):
                 stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                 env=env, start_new_session=True)
         except OSError:
-            return {key:{'ok':False,'detail':'не удалось запустить тестовый Xray'} for key in outbounds}
+            return {key:{'ok':False,'detail':'не удалось запустить тестовый Xray','_runtime_failure':True} for key in outbounds}
         reader = threading.Thread(target=collect, daemon=True)
         reader.start()
         try:
@@ -158,7 +180,7 @@ def run(outbounds, xray, *, timeout=TIMEOUT):
             startup_ms = round((time.monotonic()-started)*1000)
             if not ready.is_set() or process.poll() is not None:
                 reason = failure[0] if failure else 'тестовый Xray не запустился; проверьте расширенную диагностику'
-                return {key:report({'ok':False,'detail':reason},tag,startup_ms) for key,(_name,tag) in sockets.items()}
+                return {key:report({'ok':False,'detail':reason,'_runtime_failure':True},tag,startup_ms) for key,(_name,tag) in sockets.items()}
 
             def one(item):
                 key, (name, tag) = item
@@ -169,8 +191,9 @@ def run(outbounds, xray, *, timeout=TIMEOUT):
                     value = {'ok':False,'detail':f'таймаут HTTP-пинга ({timeout} с на запрос)'}
                 except (OSError, ValueError, ConnectionError):
                     value = {'ok':False,'detail':'HTTP-пинг не получил корректного ответа через ноду'}
-                if failure:
-                    value = {'ok':False,'detail':failure[0]}
+                if failure or process.poll() is not None:
+                    value = {'ok':False,'detail':failure[0] if failure else 'тестовый Xray завершился во время пинга',
+                             '_runtime_failure':True}
                 return key, report(value,tag,round((time.monotonic()-stamp)*1000))
 
             with ThreadPoolExecutor(max_workers=min(CONCURRENCY,len(outbounds))) as pool:

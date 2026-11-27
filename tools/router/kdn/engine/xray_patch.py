@@ -122,7 +122,8 @@ def patch_routing(document, *, inbound_tags, routes, proxy_outbound, voice_high=
             and any(s in v.lower() for s in domains) for v in row.get('domain', [])))
         tag = row.get('ruleTag', '')
         owned_tag = isinstance(tag, str) and (tag.startswith('kdn-telegram')
-                                             or tag == 'kdn-discord-voice-vless')
+                                             or tag in {'kdn-discord-tcp', 'kdn-discord-voice',
+                                                        'kdn-discord-voice-vless', 'kdn-youtube'})
         if isinstance(tag, str) and tag and not owned_tag:
             # Explicit names outside our namespace identify manual rules. Keep
             # their selectors out of service discovery as well as replacement.
@@ -171,12 +172,10 @@ def patch_routing(document, *, inbound_tags, routes, proxy_outbound, voice_high=
         return dict(type='field', inboundTag=list(inbound_tags), outboundTag=outbound, **conditions)
     def target(name, direct):
         return proxy_outbound if routes[name] == 'vless' else direct
-    managed = [rule(target('discord_tcp', 'discord-direct'), domain=sorted(domains['discord'])),
-               rule(target('discord_voice', 'discord-direct'), network='udp',
+    managed = [rule(target('discord_tcp', 'discord-direct'), ruleTag='kdn-discord-tcp', domain=sorted(domains['discord'])),
+               rule(target('discord_voice', 'discord-direct'), ruleTag='kdn-discord-voice', network='udp',
                     port=f'3478-3481,5349,19294-19344,50000-{voice_high}'),
-               rule(target('youtube', 'youtube-direct'), domain=sorted(domains['youtube']))]
-    if routes['discord_voice'] == 'vless':
-        managed[1]['ruleTag'] = 'kdn-discord-voice-vless'
+               rule(target('youtube', 'youtube-direct'), ruleTag='kdn-youtube', domain=sorted(domains['youtube']))]
     telegram = routes['telegram']
     if telegram != 'unmanaged':
         tg = target('telegram', 'telegram-direct')
